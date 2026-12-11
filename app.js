@@ -445,7 +445,7 @@ function viewLib() {
       <p class="lib-sub">이론 ${BOOK_PAGES}쪽 · CheatKey ${STAT.keys}개 · 기출 ${o.total}문제</p>
       <div class="lib-stats">
         <div><b>${o.total}</b><span>기출 문제</span></div>
-        <div><b>${o.seen}</b><span>푼 문제</span></div>
+        <div><b>${o.seen}</b><span>${S.cycle}싸이클 푼 문제</span></div>
         <div><b>${o.no}</b><span>틀린 문제</span></div>
       </div>
       <div class="btnrow">
