@@ -494,6 +494,12 @@ body:not(.paged) .sidenav{display:none}
   background:var(--ink);color:var(--paper);border-radius:12px;padding:10px 15px;font-size:13px;font-weight:700;
   z-index:95;box-shadow:var(--shadow);max-width:88vw;text-align:center;animation:tin .18s ease
 }
+/* 등록 시트가 열려 있으면 버튼을 가리지 않게 위쪽에 띄운다 */
+body.regopen .toast{top:calc(var(--barh) + env(safe-area-inset-top) + 10px);bottom:auto;animation:tin2 .18s ease}
+@keyframes tin2{from{opacity:0;transform:translate(-50%,-6px)}}
+.regload{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:14px 13px;margin-bottom:10px;font-size:13px;color:var(--ink2)}
+.regload .spin{flex:0 0 auto}
 @keyframes tin{from{opacity:0;transform:translate(-50%,6px)}}
 
 .zoom{position:fixed;inset:0;z-index:90;background:rgba(28,20,18,.55);display:grid;place-items:center;padding:10px}

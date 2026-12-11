@@ -1149,21 +1149,24 @@ function toast(msg) {
 }
 
 /* ─────────────────── PDF 등록 시트 (전체 / 과목별) ─────────────────── */
-const REG = { open: false, tab: 'each', pick: null, target: null, busy: false };
+const REG = { open: false, tab: 'each', pick: null, target: null, busy: false, loading: false };
 
 function openReg(target) {
   REG.open = true;
   REG.pick = null;
+  REG.loading = false;
   REG.target = target || null;
   if (target && target.id && target.id !== 'all') REG.tab = 'each';
   $('#reg').hidden = false;
+  document.body.classList.add('regopen');
   renderReg();
   /* 파일 고르기는 손가락 제스처 안에서 바로 열어야 iOS가 막지 않는다 */
   if (target) askFile();
 }
 function closeReg() {
-  REG.open = false; REG.pick = null; REG.target = null;
+  REG.open = false; REG.pick = null; REG.target = null; REG.loading = false;
   $('#reg').hidden = true;
+  document.body.classList.remove('regopen');
   render();
 }
 function paintRegProgress() {
@@ -1182,6 +1185,11 @@ function renderReg() {
   const body = $('#regBody');
   if (!body) return;
   if (REG.pick) { body.innerHTML = regPickHtml(); bindRegPick(); return; }
+  if (REG.loading) {
+    body.innerHTML = `<div class="regload"><div class="spin"></div>
+      <span>PDF를 읽는 중…<br><span style="font-size:11.5px;color:var(--mut)">큰 파일은 10초쯤 걸릴 수 있어요</span></span></div>`;
+    return;
+  }
   if (REG.tab === 'all') {
     const cov = coverOf(1, BOOK_PAGES);
     body.innerHTML = `
@@ -1231,12 +1239,13 @@ async function onRegFile(file) {
   const t = REG.target;
   if (!file) return;
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('PDF 파일이 아니에요'); return; }
-  toast('PDF를 읽는 중…');
+  REG.loading = true; renderReg();
   let buf, doc;
   try {
     buf = await file.arrayBuffer();
     doc = await openDocFromBuffer(buf);
-  } catch (e) { console.error(e); toast('PDF를 열지 못했어요'); return; }
+  } catch (e) { console.error(e); REG.loading = false; renderReg(); toast('PDF를 열지 못했어요'); return; }
+  REG.loading = false;
   const n = doc.numPages;
   if (!t || t.id === 'all' || n >= BOOK_PAGES) {
     REG.pick = { id: 'all', name: file.name, file, doc, pages: n, bookStart: 1, range: null };
