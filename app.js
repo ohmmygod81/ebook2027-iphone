@@ -427,7 +427,7 @@ function headerOff() {
 }
 /* 지금 보고 있는 문제 카드(위쪽으로 지나간 마지막 카드)와 스크롤 위치를 기록 */
 function trackPos() {
-  if (S.view !== 'read' && S.view !== 'wrong') return;
+  if (S.view !== 'read' && S.view !== 'wrong' && S.view !== 'ex') return;
   const it = spined[S.unit];
   if (S.view === 'read' && (!it || it.t !== 'quiz')) return;
   S.scrollY = Math.round(window.scrollY || 0);
@@ -475,6 +475,7 @@ function restorePos() {
 /* 저장된 화면으로 열어도 되는지 — 이론 페이지는 PDF가 연결돼 있을 때만 */
 function resumeView() {
   const v = S.view;
+  if (v === 'cbt' || v === 'ex') return (window.CBT && CBT.canResume(v)) ? v : 'lib';
   if (v !== 'read' && v !== 'wrong') return 'lib';
   const it = spined[clamp(S.unit, 0, spined.length - 1)];
   if (!it) return 'lib';
@@ -495,7 +496,12 @@ let posHoldUntil = 0;          /* 복원 직후 잠깐은 다시 그려도 그 �
 function posSnapshot() {
   if (S.view === 'set') return null;
   const o = { view: 'lib', page: clamp(Number(S.lastPage) || 1, 1, BOOK_PAGES), unitId: '', qid: '', cyc: S.cycle, updatedAt: Date.now() };
-  if (S.view === 'wrong') { o.view = 'wrong'; o.qid = S.lastQid || ''; }
+  if (S.view === 'cbt' || S.view === 'ex') {
+    const x = window.CBT ? CBT.snapshot() : null;
+    if (!x) return null;
+    o.view = S.view; o.ex = x.ex; o.qid = S.lastQid || '';
+  }
+  else if (S.view === 'wrong') { o.view = 'wrong'; o.qid = S.lastQid || ''; }
   else if (S.view === 'read') {
     const it = spined[clamp(S.unit, 0, spined.length - 1)];
     if (!it) return o;
@@ -504,7 +510,7 @@ function posSnapshot() {
   }
   return o;
 }
-const posSignature = o => [o.view, o.page, o.unitId, o.qid, o.cyc].join('|');
+const posSignature = o => [o.view, o.page, o.unitId, o.qid, o.cyc, o.ex || ''].join('|');
 
 function schedulePosPush() {
   if (posPushTimer) clearTimeout(posPushTimer);
@@ -564,6 +570,12 @@ function applyRemotePos(o) {
     S.view = 'wrong'; S.scrollY = 0; S.lastQid = o.qid || null;
     return { msg: '오답노트부터 이어서 봅니다', scroll: !!o.qid };
   }
+  if (o.view === 'cbt' || o.view === 'ex') {
+    const r = window.CBT ? CBT.applyPos(o) : null;
+    if (!r) return null;
+    S.view = o.view; S.scrollY = 0; S.lastQid = o.qid || null;
+    return { msg: r.msg, scroll: !!o.qid };
+  }
   if (o.view === 'lib') { S.view = 'lib'; return null; }
   return null;
 }
@@ -599,6 +611,8 @@ function render() {
   if (S.view === 'lib') stage.innerHTML = viewLib();
   else if (S.view === 'read') stage.innerHTML = viewRead();
   else if (S.view === 'wrong') stage.innerHTML = viewWrong();
+  else if (S.view === 'cbt') stage.innerHTML = CBT.viewRounds();
+  else if (S.view === 'ex') stage.innerHTML = CBT.viewExam();
   else if (S.view === 'set') stage.innerHTML = viewSet();
   /* 같은 자리를 다시 그릴 때(동기화 반영 등)는 읽던 위치를 지킨다 */
   const same = lastViewName === S.view && lastViewUnit === S.unit;
@@ -674,6 +688,8 @@ function viewLib() {
       </div>
       <p class="lib-sub" style="margin-top:9px;font-size:11.5px">${escapeHtml(where)}</p>
     </div>
+
+    ${window.CBT ? CBT.libSection() : ''}
 
     <div class="sec-h"><b>과목</b><span class="rule"></span></div>
     ${subs}
@@ -862,6 +878,7 @@ function qCard(q, idx, opts) {
 
 /* ── 오답노트 ── */
 function viewWrong() {
+  if (window.CBT && CBT.wrongScope() === 'cbt') return CBT.wrongView();
   const f = S.filters['__wrong'] || 'wrong';
   const cyc = f.startsWith('c') ? parseInt(f.slice(1), 10) : 0;
   const picked = QALL.filter(q => {
@@ -893,9 +910,11 @@ function viewWrong() {
   return `<div class="quiz-sec">
     <div class="quiz-hd"><span class="kh">오답</span><h2>오답노트</h2><span class="cnt">${picked.length}문제</span></div>
     <div class="quiz-sub"><span>틀린 문제(✕)와 애매한 문제(△)를 함께 모아 이어서 풀 수 있어요.</span></div>
+    ${window.CBT ? CBT.wrongTabs() : ''}
     <div class="filters">${chips}</div>
     ${CYC_LEGEND}
     ${body}
+    ${window.CBT && CBT.wrongScope() === 'both' ? CBT.wrongBody() : ''}
   </div>`;
 }
 
@@ -962,9 +981,12 @@ function afterRender() {
     if (it && it.t === 'page') { schedulePageZoom(); loadPageInto(it.p); }
     if (it && it.t === 'quiz') renderQuizList();
   } else if (S.view === 'wrong') { bar.textContent = '오답노트'; if (bp) bp.hidden = true; }
+  else if (S.view === 'cbt') { bar.textContent = '과년도 기출'; if (bp) bp.hidden = true; }
+  else if (S.view === 'ex') { bar.textContent = CBT.examTitle(); if (bp) bp.hidden = true; }
   else if (S.view === 'set') { bar.textContent = '설정'; if (bp) bp.hidden = true; }
   else { bar.textContent = '전기기사 필기 치트키'; if (bp) bp.hidden = true; }
   bindCommon();
+  if (window.CBT) CBT.after();
 }
 
 function renderPager() {
@@ -1241,6 +1263,7 @@ function bindCards() {
     S.unit = unitOfQuiz(sk, parseInt(pn, 10)); S.view = 'read'; saveState(); render();
   });
   $$('.qcard').forEach(card => {
+    if (card.closest && card.closest('.cxsec')) return;   /* 과년도 기출 카드는 cbt.js가 맡는다 */
     const id = card.dataset.qid;
     const q = QALL.find(x => x.id === id);
     if (!q) return;
@@ -1608,6 +1631,15 @@ async function doRegister() {
 
 /* ─────────────────────── 시작 ─────────────────────── */
 async function boot() {
+  if (window.CBT) CBT.init({
+    getCycle: () => S.cycle,
+    setCycle: n => { S.cycle = n; saveState(false); },
+    view: () => S.view,
+    setView: v => { S.view = v; saveState(); render(); },
+    render: () => render(),
+    saveState: () => saveState(false),
+    toast: m => toast(m)
+  });
   loadState();
   buildSpine();
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdfjs.worker.min.js';
