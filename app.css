@@ -89,18 +89,6 @@ img{max-width:100%}
 .btn.ghost{background:transparent}
 .btn.sm{padding:7px 11px;font-size:12.5px;min-height:34px;border-radius:10px;flex:0 0 auto}
 .btn.block{width:100%;flex:1 1 100%}
-
-/* ── 구글 드라이브 원본 PDF 바로 열기 ── */
-.drvlink{
-  display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin-top:10px;
-  padding:10px 14px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);
-  color:var(--ink2);font-size:13.5px;font-weight:700;text-decoration:none;letter-spacing:-.02em
-}
-.drvlink svg{flex:0 0 auto;color:var(--coral)}
-.drvlink:active{background:var(--pink2)}
-.drvlink.sm{min-height:38px;padding:8px 12px;font-size:12.5px;border-radius:10px}
-.drvnote{margin:7px 0 0;font-size:11.5px;line-height:1.45;color:var(--mut);text-align:center}
-.pgmsg .drvlink{max-width:300px;margin-left:auto;margin-right:auto}
 .sec-h{display:flex;align-items:baseline;gap:8px;margin:20px 2px 9px}
 .sec-h b{font-size:12px;letter-spacing:.06em;color:var(--mut);font-weight:800}
 .sec-h .rule{flex:1 1 auto;height:1px;background:var(--line)}
