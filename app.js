@@ -17,6 +17,9 @@ const needReview = v => v === 2 || v === 3;   /* 다시 볼 문제 = 틀림(✕)
 const CYC_LEGEND = '<div class="cyc-legend"><span class="lg">회독</span> <b class="m-ok">O</b> 맞춤 · <b class="m-mb">△</b> 애매 · <b class="m-no">✕</b> 틀림</div>';
 
 const SYURL = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook.json';
+/* 마지막 학습 위치(이론 쪽 / 기출 PART / 오답노트) 전용 칸 — 아이폰·아이패드·PC가 같은 칸을 함께 쓴다.
+   위치와 싸이클만 담고, 책 내용·회독 기록·비밀번호는 담지 않는다. */
+const POSURL = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook_pos.json';
 const LSKEY = 'ebook2027.iphone.v1';
 /* 보던 화면·위치만 담는 작은 칸 — 스크롤할 때마다 회독 기록 전체를 다시 쓰지 않으려고 따로 둔다 */
 const LSPOS = LSKEY + '.pos';
@@ -74,6 +77,7 @@ const S = {
   filters: {},
   lastPage: 1,
   lastQid: null,    // 마지막으로 보던·누른 문제 (이어보기)
+  posAt: 0,         // 이 기기 기록을 마지막으로 움직인 시각 (다른 기기 기록과 비교용)
   scrollY: 0,       // 그 화면에서 보던 스크롤 위치
   returnTo: null,
   setBack: null
@@ -96,6 +100,7 @@ function loadState() {
         if (p.unit != null) S.unit = Number(p.unit) || 0;
         S.lastQid = p.lastQid || null;
         S.scrollY = Math.round(Number(p.scrollY) || 0);
+        S.posAt = Math.max(0, Number(p.updatedAt) || 0);
       }
     } catch (e) { /* 무시하고 저장된 화면 값으로 */ }
     S.pzoom = clamp(Number(S.pzoom) || 1, PZ_MIN, PZ_MAX);
@@ -104,7 +109,7 @@ function loadState() {
     migrateState();
   } catch (e) { console.warn('state load', e); }
 }
-function saveState(sync = true) {
+function saveState(sync = true, keepPos = false) {
   try {
     localStorage.setItem(LSKEY, JSON.stringify({
       state: { q: S.q, stars: S.stars, theme: S.theme, fontScale: S.fontScale,
@@ -115,12 +120,14 @@ function saveState(sync = true) {
         lastQid: S.lastQid || '', scrollY: Math.round(Number(S.scrollY) || 0) }
     }));
   } catch (e) { console.warn('save', e); }
-  savePos();
+  if (!keepPos) savePos();      /* 동기화로 회독 기록만 저장할 때는 위치 시각을 건드리지 않는다 */
   if (sync) scheduleSync();
 }
 function scheduleSync() { if (syncTimer) clearTimeout(syncTimer); syncTimer = setTimeout(syncPut, 1200); }
 async function syncPut() {
   try {
+    /* 올리기 전에 서버 기록을 먼저 합친다 — 다른 기기에서 방금 푼 문제를 덮어쓰지 않도록 */
+    await mergeFromServer();
     const r = await fetch(SYURL, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ q: S.q, stars: S.stars, unit: S.unit, lastPage: S.lastPage, cycle: S.cycle, at: Date.now() }) });
     syncLabel = r.ok ? '아이폰·아이패드 동기화됨' : '기기에만 저장됨';
@@ -131,19 +138,24 @@ function paintSync() {
   const a = $('#syncState'); if (a) a.textContent = syncLabel;
   const b = $('#setSync'); if (b) b.textContent = syncLabel;
 }
+/* 서버의 더 새로운 회독 기록만 이 기기로 합친다 (문제별 ts 비교) */
+async function mergeFromServer() {
+  const r = await fetch(SYURL, { cache: 'no-store' });
+  if (!r.ok) return 0;
+  const o = await r.json(); if (!o) return 0;
+  let merged = 0;
+  for (const id in (o.q || {})) {
+    const a = S.q[id], b = o.q[id];
+    if (!b) continue;
+    if (!a || (b.ts || 0) > (a.ts || 0)) { S.q[id] = normRec(b); merged++; }
+  }
+  if (o.stars) for (const k in o.stars) if (o.stars[k]) S.stars[k] = 1;
+  return merged;
+}
 async function syncPull() {
   try {
-    const r = await fetch(SYURL, { cache: 'no-store' });
-    if (!r.ok) return;
-    const o = await r.json(); if (!o) return;
-    let merged = 0;
-    for (const id in (o.q || {})) {
-      const a = S.q[id], b = o.q[id];
-      if (!b) continue;
-      if (!a || (b.ts || 0) > (a.ts || 0)) { S.q[id] = normRec(b); merged++; }
-    }
-    if (o.stars) for (const k in o.stars) if (o.stars[k]) S.stars[k] = 1;
-    if (merged) { saveState(false); if (S.view === 'read' || S.view === 'wrong') render(); }
+    const merged = await mergeFromServer();
+    if (merged) { saveState(false, true); if (S.view === 'read' || S.view === 'wrong') render(); }
     syncLabel = '아이폰·아이패드 동기화됨';
     paintSync();
   } catch (e) { /* offline */ }
@@ -436,12 +448,16 @@ function markPos(qid) {
 }
 /* 보던 화면·위치만 저장(작은 JSON) */
 function savePos() {
+  const view = S.view === 'set' ? ((S.setBack && S.setBack.view) || 'lib') : S.view;
+  const key = [view, S.unit, S.lastQid || ''].join('|');
+  if (key !== posKey) { posKey = key; S.posAt = Date.now(); }   /* 화면이 실제로 바뀐 때만 시각을 새로 찍는다 */
   try {
     localStorage.setItem(LSPOS, JSON.stringify({
-      view: S.view === 'set' ? ((S.setBack && S.setBack.view) || 'lib') : S.view,
-      unit: S.unit, lastQid: S.lastQid || '', scrollY: Math.round(Number(S.scrollY) || 0)
+      view, unit: S.unit, lastQid: S.lastQid || '', scrollY: Math.round(Number(S.scrollY) || 0),
+      updatedAt: S.posAt || Date.now()
     }));
   } catch (e) { /* 저장 공간 부족 등 — 이어보기만 포기하고 계속 */ }
+  schedulePosPush();
 }
 function restorePos() {
   const qid = S.lastQid, y = Math.round(Number(S.scrollY) || 0);
@@ -464,6 +480,103 @@ function resumeView() {
   if (!it) return 'lib';
   if (v === 'read' && it.t === 'page' && !hasSource()) return 'lib';
   return v;
+}
+
+/* ───────────── 다른 기기와 마지막 학습 위치 이어보기 (공용 POSURL) ─────────────
+   이론 쪽 / 기출 PART / 오답노트 중 어디를 보던 중이었는지를 아이폰·아이패드·PC가 같은 칸에 적어 두고,
+   앱을 열 때 서버 기록이 이 기기 기록보다 최신이면 그 자리로 이어서 연다.
+   저장 값은 { view, page, unitId, qid, cyc, updatedAt } 뿐이고 화면 설정(배율·테마)은 이 기기에만 둔다. */
+let posPushTimer = null;
+let posKey = '';               /* 지금 적어 둔 위치의 서명(같은 자리면 다시 쓰지 않는다) */
+let posSig = '';               /* 서버에 마지막으로 올린 위치 서명 */
+let posMuteUntil = 0;          /* 서버 위치를 받아 연 직후에는 되쓰지 않는다 */
+let posHoldUntil = 0;          /* 복원 직후 잠깐은 다시 그려도 그 자리를 지킨다 */
+
+function posSnapshot() {
+  if (S.view === 'set') return null;
+  const o = { view: 'lib', page: clamp(Number(S.lastPage) || 1, 1, BOOK_PAGES), unitId: '', qid: '', cyc: S.cycle, updatedAt: Date.now() };
+  if (S.view === 'wrong') { o.view = 'wrong'; o.qid = S.lastQid || ''; }
+  else if (S.view === 'read') {
+    const it = spined[clamp(S.unit, 0, spined.length - 1)];
+    if (!it) return o;
+    if (it.t === 'page') { o.view = 'read'; o.page = it.p; }
+    else { o.view = 'quiz'; o.page = it.p; o.unitId = `${it.subj}#${it.part}`; o.qid = S.lastQid || ''; }
+  }
+  return o;
+}
+const posSignature = o => [o.view, o.page, o.unitId, o.qid, o.cyc].join('|');
+
+function schedulePosPush() {
+  if (posPushTimer) clearTimeout(posPushTimer);
+  posPushTimer = setTimeout(pushPos, 800);      /* 0.8초 디바운스 */
+}
+async function pushPos() {
+  posPushTimer = null;
+  if (Date.now() < posMuteUntil) return;
+  const o = posSnapshot();
+  if (!o) return;
+  const sig = posSignature(o);
+  if (sig === posSig) return;
+  posSig = sig;
+  try {
+    await fetch(POSURL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
+  } catch (e) { posSig = ''; /* 다음 위치 저장 때 다시 시도 */ }
+}
+
+/* 서버에 있는 마지막 위치 — 이 기기 기록보다 최신일 때만 가져온다 */
+async function pullRemotePos() {
+  try {
+    const r = await fetch(POSURL, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const o = await r.json();
+    if (!o || !o.view || !(Number(o.updatedAt) > 0)) return null;
+    if (Number(o.updatedAt) <= Number(S.posAt || 0)) return null;   /* 이 기기 기록이 더 최신 */
+    return o;
+  } catch (e) { return null; }
+}
+
+/* 서버 위치를 이 화면으로 열어 준다. 열 수 없는 자리(PDF 없음 등)면 null */
+function applyRemotePos(o) {
+  posMuteUntil = Date.now() + 2000;
+  const cyc = parseInt(o.cyc, 10);
+  if (cyc >= 1 && cyc <= 5) S.cycle = cyc;
+  if (o.view === 'read') {
+    const p = clamp(parseInt(o.page, 10) || 1, 1, BOOK_PAGES);
+    const u = unitOfPage(p);
+    if (u < 0) return null;
+    if (!SRC.map.has(p)) { S.view = 'lib'; return { msg: `${p}쪽 PDF가 이 기기에 없어 서재로 열었어요` }; }
+    S.unit = u; S.lastPage = p; S.view = 'read'; S.lastQid = null; S.scrollY = 0;
+    return { msg: `${p}쪽부터 이어서 봅니다`, scroll: false };
+  }
+  if (o.view === 'quiz') {
+    const unitId = String(o.unitId || '');
+    const [sk, pn] = unitId.split('#');
+    const u = unitOfQuiz(sk, parseInt(pn, 10));
+    const part = PART[unitId];
+    if (u < 0 || !part) return null;
+    S.unit = u; S.view = 'read'; S.scrollY = 0; S.lastQid = o.qid || null;
+    return { msg: `${SUBJ_NAME[sk]} PART ${pad2(part.no)} 기출부터 이어서 봅니다`, scroll: !!o.qid };
+  }
+  if (o.view === 'wrong') {
+    S.view = 'wrong'; S.scrollY = 0; S.lastQid = o.qid || null;
+    return { msg: '오답노트부터 이어서 봅니다', scroll: !!o.qid };
+  }
+  if (o.view === 'lib') { S.view = 'lib'; return null; }
+  return null;
+}
+
+async function resumeFromServer() {
+  const o = await pullRemotePos();
+  if (!o || posTouched) return;           /* 이미 사용자가 손댔다면 덮어쓰지 않는다 */
+  const res = applyRemotePos(o);
+  if (!res) return;
+  S.posAt = Number(o.updatedAt) || Date.now();
+  posHoldUntil = Date.now() + 4000;
+  savePos();
+  posSig = posSignature(posSnapshot() || { view: '', page: 0, unitId: '', qid: '', cyc: 0 });
+  resumePending = !!res.scroll;
+  render();
+  if (res.msg) toast(res.msg);
 }
 
 /* ─────────────────────── 렌더 ─────────────────────── */
@@ -496,6 +609,11 @@ function render() {
     restorePos();
     /* 그림·글꼴이 늦게 자리 잡는 경우를 한 번 더 — 사용자가 손대기 전에만 */
     setTimeout(() => { if (!posTouched) restorePos(); }, 300);
+    /* 그림·이미지 준비로 글이 늦게 자리 잡는 경우를 한 번 더 */
+    setTimeout(() => { if (!posTouched) restorePos(); }, 900);
+  } else if (posHoldUntil > Date.now() && !posTouched && (S.view === 'read' || S.view === 'wrong')) {
+    /* 다른 기기 위치로 연 직후 동기화 등으로 한 번 더 그려질 때 스크롤이 풀리지 않게 */
+    restorePos();
   }
 }
 let lastViewName = null, lastViewUnit = null;
@@ -1503,6 +1621,7 @@ async function boot() {
   render();
   if (hasSource()) startLoop();
   syncPull();
+  resumeFromServer();            /* 다른 기기에서 보던 자리가 더 최신이면 그곳으로 */
   setInterval(() => { if (document.visibilityState === 'visible') syncPull(); }, 60000);
 }
 
@@ -1511,7 +1630,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#prevBtn').onclick = () => go(-1);
   $('#nextBtn').onclick = () => go(1);
   $('#tocBtn').onclick = openDrawer;
-  $('#wrongBtn').onclick = () => { S.view = 'wrong'; render(); };
+  $('#wrongBtn').onclick = () => { S.view = 'wrong'; saveState(); render(); };
   $('#drClose').onclick = closeDrawer;
   $$('#drawer [data-close]').forEach(el => el.onclick = closeDrawer);
   $('#regClose').onclick = () => { REG.pick = null; closeReg(); };
