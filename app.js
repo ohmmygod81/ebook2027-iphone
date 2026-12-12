@@ -31,6 +31,16 @@ const pad3 = n => String(n).padStart(3, '0');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/* ── 구글 드라이브에 올려 둔 27년 개정판 PDF ──
+   기기에 PDF가 없을 때 바로 내려받거나 파일 앱에서 고를 수 있게 열어 준다. */
+const DRIVE_PDF_URL = 'https://drive.google.com/file/d/1BRb_8JqAX9-eKKRl1_i4zT16B_W3flpR/view?usp=drive_link';
+const DRIVE_NOTE = '구글 드라이브에서 내려받거나 파일 앱 → Google Drive에서 선택하세요';
+function driveOpenHtml(small) {
+  return `<a class="drvlink${small ? ' sm' : ''}" href="${DRIVE_PDF_URL}" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.6v9.8"/><path d="M8.3 10.7 12 14.4l3.7-3.7"/><path d="M5 17.6v1.1a1.9 1.9 0 0 0 1.9 1.9h10.2a1.9 1.9 0 0 0 1.9-1.9v-1.1"/></svg>
+      <span>Google Drive에서 PDF 열기</span></a>`;
+}
+
 /* ───────────────────────── 데이터 먼저 읽기 ───────────────────────── */
 const DATA = window.EBOOK;
 const BOOK_PAGES = (DATA && DATA.stats && DATA.stats.pages) || 360;
@@ -570,6 +580,8 @@ function viewLib() {
       <p class="lib-sub" style="margin-top:8px;font-size:11px">${hasSource()
         ? '인터넷 없이도 이론이 열립니다 · 360쪽 전체 또는 과목별로 나눠 등록할 수 있어요'
         : 'PDF를 연결하면 이론이 열립니다 · 과목별로 필요한 것만 넣어도 됩니다'}</p>
+      ${driveOpenHtml(true)}
+      <p class="drvnote">${DRIVE_NOTE}</p>
     </div>
   </div>`;
 }
@@ -814,6 +826,8 @@ function viewSet() {
       <button class="btn" id="regBtn2">PDF 등록</button>
       <button class="btn ghost" id="clearPages">이미지 캐시 비우기</button>
     </div>
+    ${driveOpenHtml()}
+    <p class="drvnote">${DRIVE_NOTE}</p>
     <p class="lib-sub" style="font-size:11.5px;margin-top:14px">
       회독 기록은 이 기기에 저장되고, 아이폰·아이패드가 같은 기록으로 맞춰집니다.<br>
       브라우저 데이터를 지우면 회독 기록과 PDF 캐시가 함께 사라집니다.</p>
@@ -886,6 +900,8 @@ function showNoSource(n) {
     <b>${n}쪽</b>의 PDF가 이 기기에 없어요.<br>
     ${sk ? `${escapeHtml(SUBJ_NAME[sk])} PDF만 따로 등록하면 이 쪽부터 바로 볼 수 있습니다.` : '이 쪽이 들어 있는 PDF를 등록해 주세요.'}
     <div class="btnrow"><button class="btn primary sm" id="regHere">${sk ? escapeHtml(SUBJ_NAME[sk]) + ' PDF 등록' : 'PDF 등록'}</button></div>
+    ${driveOpenHtml(true)}
+    <p class="drvnote">${DRIVE_NOTE}</p>
   </div>`;
   const b = $('#regHere');
   if (b) b.onclick = () => openReg({ id: sk || 'all', range: sk ? SUBJ_RANGE[sk] : { start: n, end: n } });
@@ -1350,6 +1366,8 @@ function renderReg() {
     body.innerHTML = `
       <p class="lead">27년 개정판 PDF <b>한 파일</b>을 그대로 넣습니다. 360쪽을 차례로 이미지로 바꿔 두고,
         변환이 끝난 쪽부터 바로 읽을 수 있어요.</p>
+      ${driveOpenHtml(true)}
+      <p class="drvnote">${DRIVE_NOTE}</p>
       <div class="regrow" style="cursor:default;margin-bottom:10px">
         <div class="rn"><b>${cov.have}/${BOOK_PAGES}쪽 준비됨</b>
           <span>${PDFX.done.size}쪽 이미지 저장 · 첫 변환 3~6분</span></div>
@@ -1373,6 +1391,8 @@ function renderReg() {
   body.innerHTML = `
     <p class="lead">과목 PDF만 골라서 넣을 수 있어요. <b>필요한 과목부터</b> 등록하면 그 과목 이론이 바로 열립니다.
       (한 파일이 360쪽이면 자동으로 전체 등록으로 바뀝니다)</p>
+    ${driveOpenHtml(true)}
+    <p class="drvnote">${DRIVE_NOTE}</p>
     ${rows}
     <button class="bigpick ghost" id="goAll">전체 PDF 한 번에 넣기</button>`;
   $$('#regBody [data-reg]').forEach(r => r.onclick = () => {
