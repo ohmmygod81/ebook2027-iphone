@@ -581,6 +581,7 @@ function viewRead() {
   return it.t === 'page' ? viewPage(it) : viewQuiz(it);
 }
 
+let tbOpen = false;   /* 배율 조절 줄 열림 여부 (기본: 접힘) */
 function viewPage(it) {
   const m = PART_OF_PAGE[it.p];
   const part = m ? PART[`${m.subj}#${m.part}`] : null;
@@ -592,9 +593,10 @@ function viewPage(it) {
       <div class="hrow1">
         ${m ? `<span class="tag">${escapeHtml(SUBJ_NAME[m.subj])}</span>` : ''}
         <span class="t">${title}</span>
+        <button class="tbtn${tbOpen ? ' on' : ''}" id="tbToggle" aria-label="배율 조절" aria-expanded="${tbOpen}">배율 <span id="tbVal"></span></button>
         ${backChip || gq}
       </div>
-      <div class="hrow2">
+      <div class="hrow2${tbOpen ? '' : ' hide'}" id="hrow2">
         <div class="pzgrp" role="group" aria-label="페이지 크기 조절">
           <button id="pzOut" aria-label="축소">−</button>
           <span class="pzval" id="pzVal" aria-live="polite">100%</span>
@@ -604,8 +606,6 @@ function viewPage(it) {
           <button data-fit="width" class="${fitMode() === 'width' ? 'on' : ''}">폭</button>
           <button data-fit="screen" class="${fitMode() === 'screen' ? 'on' : ''}">화면</button>
         </div>
-        <span class="sp"></span>
-        <span class="pgof">${it.p} / ${BOOK_PAGES}</span>
       </div>
     </div>`;
   return `<div class="reader">
@@ -926,6 +926,7 @@ function updatePz() {
   const val = $('#pzVal');
   const mode = fitMode();
   if (val) val.textContent = mode === 'screen' ? '화면' : Math.round(S.pzoom * 100) + '%';
+  const tv = $('#tbVal'); if (tv) tv.textContent = mode === 'screen' ? '화면' : Math.round(S.pzoom * 100) + '%';
   const outBtn = $('#pzOut'); if (outBtn) outBtn.disabled = mode === 'width' && S.pzoom <= PZ_MIN + 0.001;
   const inBtn = $('#pzIn'); if (inBtn) inBtn.disabled = mode === 'width' && S.pzoom >= PZ_MAX - 0.001;
   $$('#fitSeg button').forEach(b => b.classList.toggle('on', b.dataset.fit === mode));
@@ -1058,6 +1059,13 @@ function bindCommon() {
   on('#regBtn2', () => { openReg(); });
   on('#sidePrev', () => go(-1));
   on('#sideNext', () => go(1));
+  on('#tbToggle', () => {
+    tbOpen = !tbOpen;
+    const r = $('#hrow2'), b = $('#tbToggle');
+    if (r) r.classList.toggle('hide', !tbOpen);
+    if (b) { b.classList.toggle('on', tbOpen); b.setAttribute('aria-expanded', String(tbOpen)); }
+    schedulePageZoom();   /* 헤더 높이가 바뀌므로 화면맞춤 크기 다시 계산 */
+  });
   on('#pzOut', () => pzStep(-1));
   on('#pzIn', () => pzStep(1));
   on('#backChip', () => { const u = S.returnTo; S.returnTo = null; if (u != null) { S.unit = u; render(); } });
