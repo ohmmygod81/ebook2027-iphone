@@ -1,8 +1,8 @@
-/* 2027 전기기사 필기 치트키 · 아이폰(393×852) 전자책 + 회독 기출
-   - 이론: 사용자가 고른 27년 개정판 PDF를 기기(IndexedDB)에 이미지로 캐싱해 표시
-          · 360쪽 전체를 한 번에 넣거나, 과목별 PDF로 필요한 과목만 나눠 넣을 수 있다
-   - 기출: CheatKey(이론) 끝 → 바로 그 기출 (743문제)
-   - 회독: 5싸이클 O/△/✕, 싸이클 선택, 오답 필터 · 아이패드 앱과 같은 기록을 공유 */
+/* 2027 전기기사 필기 치트키 · 아이폰(393×852) 강의 + 회독 기출
+   - 홈: 과목별 유튜브 강의 · 과목별 치트키 기출(743) · 과년도 기출(2,200) · 오답노트
+   - 기출: PART마다 ▶ 강의(그 PART 시점부터) · 📖 이론 보기(모르는 부분만 연다)
+   - 이론: 27년 개정판 PDF를 기기(IndexedDB)에 이미지로 캐싱 — 필요할 때만 연다
+   - 기록: Firebase를 쓰지 않는다. 이 기기의 localStorage · IndexedDB에만 저장한다 */
 'use strict';
 
 /* 회독 칸 값: 0 = 미체크 · 1 = O(맞춤) · 3 = △(애매) · 2 = ✕(틀림)
@@ -16,12 +16,9 @@ const cycCls = v => (v === 3 ? 'maybe on' : v === 2 ? 'no on' : v ? 'on' : '');
 const needReview = v => v === 2 || v === 3;   /* 다시 볼 문제 = 틀림(✕) + 애매(△) */
 const CYC_LEGEND = '<div class="cyc-legend"><span class="lg">회독</span> <b class="m-ok">O</b> 맞춤 · <b class="m-mb">△</b> 애매 · <b class="m-no">✕</b> 틀림</div>';
 
-const SYURL = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook.json';
-/* 마지막 학습 위치(이론 쪽 / 기출 PART / 오답노트) 전용 칸 — 아이폰·아이패드·PC가 같은 칸을 함께 쓴다.
-   위치와 싸이클만 담고, 책 내용·회독 기록·비밀번호는 담지 않는다. */
-const POSURL = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_ebook_pos.json';
+/* 이 기기 안에만 저장한다 (서버로 올리지 않는다) */
 const LSKEY = 'ebook2027.iphone.v1';
-/* 보던 화면·위치만 담는 작은 칸 — 스크롤할 때마다 회독 기록 전체를 다시 쓰지 않으려고 따로 둔다 */
+/* 보던 화면·위치만 담는 작은 칸 — 회독 기록 전체를 다시 쓰지 않으려고 따로 둔다 */
 const LSPOS = LSKEY + '.pos';
 const TARGET_W = 1400;         /* 페이지 이미지 가로 픽셀 */
 const JPEG_Q = 0.84;
@@ -62,6 +59,27 @@ DATA.subjects.forEach(s => {
   });
 });
 
+/* ──────────────── 유튜브 강의 지도 (6과목) ────────────────
+   work/ebook2027-pc-home/yt-map.js와 같은 파일(yt-map.js)을 그대로 쓴다.
+   과목별 영상 하나에 PART·CheatKey·장이 시작하는 초가 들어 있다. */
+const YT = window.YTMAP || {};
+const ytVid = sk => (YT[sk] && YT[sk].vid) || '';
+const ytSubjectHref = sk => { const v = ytVid(sk); return v ? `https://www.youtube.com/watch?v=${v}` : ''; };
+function ytPartSec(sk, pn) {
+  const t = YT[sk];
+  if (!t) return 0;
+  if (t.parts && t.parts[pn] != null) return Number(t.parts[pn]) || 0;
+  if (t.keys && t.keys[pn] != null) return Number(t.keys[pn]) || 0;
+  return 0;
+}
+/* 그 PART가 시작하는 시점부터 연다 — 없으면 영상 처음부터 */
+function ytPartHref(sk, pn) {
+  const v = ytVid(sk);
+  if (!v) return '';
+  const sec = ytPartSec(sk, pn);
+  return `https://www.youtube.com/watch?v=${v}${sec ? `&t=${sec}s` : ''}`;
+}
+
 /* ───────────────────────── 상태 ───────────────────────── */
 const S = {
   view: 'lib',
@@ -83,8 +101,7 @@ const S = {
   setBack: null
 };
 let spined = [];
-let syncTimer = null;
-let syncLabel = '기기에 저장됨';
+const syncLabel = '이 기기에 저장됨';
 
 function loadState() {
   try {
@@ -120,45 +137,12 @@ function saveState(sync = true, keepPos = false) {
         lastQid: S.lastQid || '', scrollY: Math.round(Number(S.scrollY) || 0) }
     }));
   } catch (e) { console.warn('save', e); }
-  if (!keepPos) savePos();      /* 동기화로 회독 기록만 저장할 때는 위치 시각을 건드리지 않는다 */
-  if (sync) scheduleSync();
+  if (!keepPos) savePos();
 }
-function scheduleSync() { if (syncTimer) clearTimeout(syncTimer); syncTimer = setTimeout(syncPut, 1200); }
-async function syncPut() {
-  try {
-    /* 올리기 전에 서버 기록을 먼저 합친다 — 다른 기기에서 방금 푼 문제를 덮어쓰지 않도록 */
-    await mergeFromServer();
-    const r = await fetch(SYURL, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: S.q, stars: S.stars, unit: S.unit, lastPage: S.lastPage, cycle: S.cycle, at: Date.now() }) });
-    syncLabel = r.ok ? '아이폰·아이패드 동기화됨' : '기기에만 저장됨';
-    paintSync();
-  } catch (e) { /* offline */ }
-}
+/* 기록은 이 기기 안에만 둔다 — 올리거나 받아 오는 곳이 없다 */
 function paintSync() {
   const a = $('#syncState'); if (a) a.textContent = syncLabel;
   const b = $('#setSync'); if (b) b.textContent = syncLabel;
-}
-/* 서버의 더 새로운 회독 기록만 이 기기로 합친다 (문제별 ts 비교) */
-async function mergeFromServer() {
-  const r = await fetch(SYURL, { cache: 'no-store' });
-  if (!r.ok) return 0;
-  const o = await r.json(); if (!o) return 0;
-  let merged = 0;
-  for (const id in (o.q || {})) {
-    const a = S.q[id], b = o.q[id];
-    if (!b) continue;
-    if (!a || (b.ts || 0) > (a.ts || 0)) { S.q[id] = normRec(b); merged++; }
-  }
-  if (o.stars) for (const k in o.stars) if (o.stars[k]) S.stars[k] = 1;
-  return merged;
-}
-async function syncPull() {
-  try {
-    const merged = await mergeFromServer();
-    if (merged) { saveState(false, true); if (S.view === 'read' || S.view === 'wrong') render(); }
-    syncLabel = '아이폰·아이패드 동기화됨';
-    paintSync();
-  } catch (e) { /* offline */ }
 }
 
 /* ─────────────────────── IndexedDB ─────────────────────── */
@@ -457,7 +441,6 @@ function savePos() {
       updatedAt: S.posAt || Date.now()
     }));
   } catch (e) { /* 저장 공간 부족 등 — 이어보기만 포기하고 계속 */ }
-  schedulePosPush();
 }
 function restorePos() {
   const qid = S.lastQid, y = Math.round(Number(S.scrollY) || 0);
@@ -483,122 +466,12 @@ function resumeView() {
   return v;
 }
 
-/* ───────────── 다른 기기와 마지막 학습 위치 이어보기 (공용 POSURL) ─────────────
-   이론 쪽 / 기출 PART / 오답노트 중 어디를 보던 중이었는지를 아이폰·아이패드·PC가 같은 칸에 적어 두고,
-   앱을 열 때 서버 기록이 이 기기 기록보다 최신이면 그 자리로 이어서 연다.
-   저장 값은 { view, page, unitId, qid, cyc, updatedAt } 뿐이고 화면 설정(배율·테마)은 이 기기에만 둔다. */
-let posPushTimer = null;
 let posKey = '';               /* 지금 적어 둔 위치의 서명(같은 자리면 다시 쓰지 않는다) */
-let posSig = '';               /* 서버에 마지막으로 올린 위치 서명 */
-let posMuteUntil = 0;          /* 서버 위치를 받아 연 직후에는 되쓰지 않는다 */
-let posHoldUntil = 0;          /* 복원 직후 잠깐은 다시 그려도 그 자리를 지킨다 */
-
-function posSnapshot() {
-  if (S.view === 'set') return null;
-  const o = { view: 'lib', page: clamp(Number(S.lastPage) || 1, 1, BOOK_PAGES), unitId: '', qid: '', cyc: S.cycle, updatedAt: Date.now() };
-  if (S.view === 'cbt' || S.view === 'ex') {
-    const x = window.CBT ? CBT.snapshot() : null;
-    if (!x) return null;
-    o.view = S.view; o.ex = x.ex; o.qid = S.lastQid || '';
-  }
-  else if (S.view === 'wrong') { o.view = 'wrong'; o.qid = S.lastQid || ''; }
-  else if (S.view === 'read') {
-    const it = spined[clamp(S.unit, 0, spined.length - 1)];
-    if (!it) return o;
-    if (it.t === 'page') { o.view = 'read'; o.page = it.p; }
-    else { o.view = 'quiz'; o.page = it.p; o.unitId = `${it.subj}#${it.part}`; o.qid = S.lastQid || ''; }
-  }
-  return o;
-}
-const posSignature = o => [o.view, o.page, o.unitId, o.qid, o.cyc, o.ex || ''].join('|');
-
-function schedulePosPush() {
-  if (posPushTimer) clearTimeout(posPushTimer);
-  posPushTimer = setTimeout(pushPos, 800);      /* 0.8초 디바운스 */
-}
-async function pushPos() {
-  posPushTimer = null;
-  const o = posSnapshot();
-  if (!o) return;
-  const sig = posSignature(o);
-  if (sig === posSig) return;                                  /* 서버와 같은 자리면 쓰지 않는다 */
-  if (Date.now() < posMuteUntil) {                             /* 방금 받은 위치를 되쓰던 중이면 조금 뒤에 */
-    posPushTimer = setTimeout(pushPos, posMuteUntil - Date.now() + 60);
-    return;
-  }
-  posSig = sig;
-  try {
-    await fetch(POSURL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
-  } catch (e) { posSig = ''; /* 다음 위치 저장 때 다시 시도 */ }
-}
-
-/* 서버에 있는 마지막 위치 — 이 기기 기록보다 최신일 때만 가져온다 */
-async function pullRemotePos() {
-  try {
-    const r = await fetch(POSURL, { cache: 'no-store' });
-    if (!r.ok) return null;
-    const o = await r.json();
-    if (!o || !o.view || !(Number(o.updatedAt) > 0)) return null;
-    if (Number(o.updatedAt) <= Number(S.posAt || 0)) return null;   /* 이 기기 기록이 더 최신 */
-    return o;
-  } catch (e) { return null; }
-}
-
-/* 서버 위치를 이 화면으로 열어 준다. 열 수 없는 자리(PDF 없음 등)면 null */
-function applyRemotePos(o) {
-  posMuteUntil = Date.now() + 2000;
-  const cyc = parseInt(o.cyc, 10);
-  if (cyc >= 1 && cyc <= 5) S.cycle = cyc;
-  if (o.view === 'read') {
-    const p = clamp(parseInt(o.page, 10) || 1, 1, BOOK_PAGES);
-    const u = unitOfPage(p);
-    if (u < 0) return null;
-    if (!SRC.map.has(p)) { S.view = 'lib'; return { msg: `${p}쪽 PDF가 이 기기에 없어 서재로 열었어요` }; }
-    S.unit = u; S.lastPage = p; S.view = 'read'; S.lastQid = null; S.scrollY = 0;
-    return { msg: `${p}쪽부터 이어서 봅니다`, scroll: false };
-  }
-  if (o.view === 'quiz') {
-    const unitId = String(o.unitId || '');
-    const [sk, pn] = unitId.split('#');
-    const u = unitOfQuiz(sk, parseInt(pn, 10));
-    const part = PART[unitId];
-    if (u < 0 || !part) return null;
-    S.unit = u; S.view = 'read'; S.scrollY = 0; S.lastQid = o.qid || null;
-    return { msg: `${SUBJ_NAME[sk]} PART ${pad2(part.no)} 기출부터 이어서 봅니다`, scroll: !!o.qid };
-  }
-  if (o.view === 'wrong') {
-    S.view = 'wrong'; S.scrollY = 0; S.lastQid = o.qid || null;
-    return { msg: '오답노트부터 이어서 봅니다', scroll: !!o.qid };
-  }
-  if (o.view === 'cbt' || o.view === 'ex') {
-    const r = window.CBT ? CBT.applyPos(o) : null;
-    if (!r) return null;
-    S.view = o.view; S.scrollY = 0; S.lastQid = o.qid || null;
-    return { msg: r.msg, scroll: !!o.qid };
-  }
-  if (o.view === 'lib') { S.view = 'lib'; return null; }
-  return null;
-}
-
-async function resumeFromServer() {
-  const o = await pullRemotePos();
-  if (!o || posTouched) return;           /* 이미 사용자가 손댔다면 덮어쓰지 않는다 */
-  const res = applyRemotePos(o);
-  if (!res) return;
-  S.posAt = Number(o.updatedAt) || Date.now();
-  posHoldUntil = Date.now() + 4000;
-  savePos();
-  posSig = posSignature(posSnapshot() || { view: '', page: 0, unitId: '', qid: '', cyc: 0 });
-  resumePending = !!res.scroll;
-  render();
-  if (res.msg) toast(res.msg);
-}
 
 /* ─────────────────────── 렌더 ─────────────────────── */
 function render() {
   document.documentElement.className = S.theme === 'dark' ? 'dark' : '';
   document.documentElement.style.setProperty('--qfs', S.fontScale);
-  $('#setup').hidden = !(!hasSource() && !setupSkipped && !REG.open);
   $('#foot').hidden = S.view !== 'lib';
   const stage = $('#stage');
   const cur = spined[clamp(S.unit, 0, spined.length - 1)];
@@ -628,43 +501,48 @@ function render() {
     setTimeout(() => { if (!posTouched) restorePos(); }, 300);
     /* 그림·이미지 준비로 글이 늦게 자리 잡는 경우를 한 번 더 */
     setTimeout(() => { if (!posTouched) restorePos(); }, 900);
-  } else if (posHoldUntil > Date.now() && !posTouched && (S.view === 'read' || S.view === 'wrong')) {
-    /* 다른 기기 위치로 연 직후 동기화 등으로 한 번 더 그려질 때 스크롤이 풀리지 않게 */
-    restorePos();
   }
 }
 let lastViewName = null, lastViewUnit = null;
 
 let setupSkipped = false;
-/* ── 서재 ── */
+/* ── 홈(서재) — 아이폰은 강의 · 기출 중심 ──
+   이론서는 화면이 작아 기본으로 숨기고, 과목별 강의와 기출 · 과년도를 먼저 보여 준다.
+   모르는 부분은 기출 화면의 [📖 이론 보기]로 그 때만 연다. */
+function firstQuizUnit(sk) {
+  const s = DATA.subjects.find(x => x.key === sk) || DATA.subjects[0];
+  const p = s.parts.find(x => x.count) || s.parts[0];
+  const u = unitOfQuiz(s.key, p.no);
+  return u >= 0 ? u : 0;
+}
 function viewLib() {
   const o = overall();
   const it = spined[clamp(S.unit, 0, spined.length - 1)];
-  let where = '1쪽부터';
-  if (it && it.t === 'page') {
+  let where = '기출을 골라 시작하세요';
+  if (!S.posAt) where = '기출을 골라 시작하세요';
+  else if (it && it.t === 'page') {
     const m = PART_OF_PAGE[it.p];
-    where = m ? `${SUBJ_NAME[m.subj]} · ${m.partTitle} · ${it.p}쪽` : `${it.p}쪽`;
+    where = m ? `보던 곳 · ${SUBJ_NAME[m.subj]} 이론 ${it.p}쪽` : `보던 곳 · ${it.p}쪽`;
   } else if (it && it.t === 'quiz') {
     const p = PART[`${it.subj}#${it.part}`];
-    where = `${SUBJ_NAME[it.subj]} · PART ${pad2(p.no)} ${p.title} · 기출`;
+    where = `보던 곳 · ${SUBJ_NAME[it.subj]} PART ${pad2(p.no)} 기출`;
   }
   const subs = DATA.subjects.map((s, si) => {
     const st = subjStat(s.key);
-    const rg = SUBJ_RANGE[s.key];
-    const cov = coverOf(rg.start, rg.end);
-    const pdf = cov.have >= cov.total ? 'PDF 준비됨' : (cov.have ? `PDF ${cov.have}/${cov.total}쪽` : '이론 PDF 없음');
-    return `<button class="subj-card" data-subj="${s.key}">
-      <div class="subj-top">
+    const lec = ytSubjectHref(s.key);
+    return `<div class="subrow">
+      <button class="subrow-main" data-subj="${s.key}" aria-label="${escapeHtml(s.name)} 기출 ${st.total}문제 열기">
         <span class="subj-no">0${si + 1}</span>
-        <span class="subj-name">${escapeHtml(s.name)}</span>
-        <span class="subj-pct">${st.seen}/${st.total}${st.no ? ` ✕${st.no}` : ''}${st.maybe ? ` △${st.maybe}` : ''}</span>
-      </div>
-      <div class="mini-bar"><i style="width:${st.pct}%"></i></div>
-      <div class="subj-meta">
-        <span>CheatKey ${SUBJ_KEYS[s.key]} · 기출 ${st.total}</span>
-        <span class="pdfhint${cov.have ? '' : ' none'}">${pdf}</span>
-      </div>
-    </button>`;
+        <span class="sr-mid">
+          <span class="sr-line">
+            <span class="sr-name">${escapeHtml(s.name)}</span>
+            <span class="sr-pct">${st.seen ? `푼 ${st.seen}<em>/${st.total}</em>` : `기출 ${st.total}`}</span>
+          </span>
+          <span class="mini-bar"><i style="width:${st.pct}%"></i></span>
+        </span>
+      </button>
+      ${lec ? `<a class="lecbtn" href="${lec}" target="_blank" rel="noopener" aria-label="${escapeHtml(s.name)} 유튜브 강의 열기">▶ 강의</a>` : ''}
+    </div>`;
   }).join('');
   const covAll = coverOf(1, BOOK_PAGES);
   const chips = DATA.subjects.map(s => {
@@ -673,41 +551,43 @@ function viewLib() {
     return `<span class="chip${full ? ' on' : (some ? ' part' : '')}">${escapeHtml(s.name)}${full ? ' ✓' : (some ? ` ${Math.round(c.have / c.total * 100)}%` : '')}</span>`;
   }).join('');
   return `<div class="lib">
-    <div class="lib-hero">
+    <div class="lib-hero slim">
       <div class="lib-kick">2027 개정판 · 전기기사 필기</div>
-      <h2 class="lib-title">치트키<br>전자책 + 회독 기출</h2>
-      <p class="lib-sub">이론 ${BOOK_PAGES}쪽 · CheatKey ${STAT.keys}개 · 기출 ${o.total}문제</p>
-      <div class="lib-stats">
-        <div><b>${o.total}</b><span>기출 문제</span></div>
-        <div><b>${o.seen}</b><span>${S.cycle}싸이클 푼 문제</span></div>
-        <div><b>${o.no + o.maybe}</b><span>다시 볼 문제</span></div>
-      </div>
+      <h2 class="lib-title">강의 보고, 기출 풀기</h2>
+      <p class="lib-sub">치트키 기출 ${o.total} · 푼 ${o.seen} · 다시 볼 ${o.no + o.maybe}</p>
       <div class="btnrow">
-        <button class="btn primary" id="resumeBtn">이어서 읽기</button>
+        <button class="btn primary" id="resumeBtn">이어서 풀기</button>
         <button class="btn" id="tocBtn2">목차</button>
       </div>
-      <p class="lib-sub" style="margin-top:9px;font-size:11.5px">${escapeHtml(where)}</p>
+      <p class="lib-sub where">${escapeHtml(where)}</p>
     </div>
+
+    <div class="sec-h"><b>과목별 강의 · 기출</b><span class="rule"></span></div>
+    ${subs}
 
     ${window.CBT ? CBT.libSection() : ''}
 
-    <div class="sec-h"><b>과목</b><span class="rule"></span></div>
-    ${subs}
-
-    <div class="sec-h"><b>이론 PDF</b><span class="rule"></span><span class="subj-pct">${covAll.have}/${BOOK_PAGES}쪽</span></div>
-    <div class="pdfcard">
-      <div class="pc-top"><b>${hasSource() ? '이 기기에 저장됨' : '아직 연결 안 됨'}</b>
-        <span id="pcDone">${PDFX.done.size}/${SRC.map.size || 0} 이미지</span></div>
-      <div class="mini-bar"><i style="width:${SRC.map.size ? (covAll.have / BOOK_PAGES * 100).toFixed(1) : 0}%"></i></div>
-      <div class="chips">${chips}</div>
-      <div class="btnrow">
-        <button class="btn sm" id="regBtn">PDF 등록 · 과목별</button>
-        <button class="btn sm" id="setBtn">설정</button>
-      </div>
-      <p class="lib-sub" style="margin-top:8px;font-size:11px">${hasSource()
-        ? '인터넷 없이도 이론이 열립니다 · 360쪽 전체 또는 과목별로 나눠 등록할 수 있어요'
-        : 'PDF를 연결하면 이론이 열립니다 · 과목별로 필요한 것만 넣어도 됩니다'}</p>
+    <div class="sec-h"><b>오답노트</b><span class="rule"></span></div>
+    <div class="quickrow">
+      <button class="qbtn" id="wrongCk">✕·△ 치트키 오답 <b>${o.no + o.maybe}</b></button>
+      <button class="qbtn" data-cx-open="1" data-cx-quick="wrong">📝 과년도 오답</button>
     </div>
+
+    <details class="pdffold">
+      <summary>
+        <span class="pf-t">📖 이론서 · PDF</span>
+        <span class="pf-s">${hasSource() ? `${covAll.have}/${BOOK_PAGES}쪽 준비` : '등록하면 열림'}</span>
+      </summary>
+      <div class="pf-body">
+        <div class="mini-bar"><i style="width:${(covAll.have / BOOK_PAGES * 100).toFixed(1)}%"></i></div>
+        <div class="chips">${chips}</div>
+        <p class="lib-sub">아이폰에선 이론서 대신 강의로 보고, 모르는 부분만 기출 화면의 <b>📖 이론 보기</b>로 엽니다. PDF는 이 기기에만 저장됩니다.</p>
+        <div class="btnrow">
+          <button class="btn sm" id="regBtn">PDF 등록 · 과목별</button>
+          <button class="btn sm ghost" id="setBtn">설정</button>
+        </div>
+      </div>
+    </details>
   </div>`;
 }
 
@@ -724,7 +604,7 @@ function viewPage(it) {
   const part = m ? PART[`${m.subj}#${m.part}`] : null;
   const gq = (part && part.questions.length)
     ? `<button class="gchip" data-quiz="${m.subj}#${m.part}" aria-label="이 PART 기출 ${part.questions.length}문제로 이동">기출 <b>${part.questions.length}</b> →</button>` : '';
-  const backChip = S.returnTo != null ? '<button class="gchip back" id="backChip">← 기출</button>' : '';
+  const backChip = S.returnTo != null ? '<button class="gchip back" id="backChip">← 기출로</button>' : '';
   const title = m ? escapeHtml(m.partTitle) : `${it.p}쪽`;
   const head = `<div class="pghead">
       <div class="hrow1">
@@ -776,7 +656,10 @@ function viewQuiz(it) {
     </div>
     <div class="quiz-sub">
       <span>${escapeHtml(sp.name)} · ${escapeHtml(p.chTitle)}</span>
-      <button class="hbtn" data-theory="${p.start}">이론 p.${p.start}</button>
+    </div>
+    <div class="qa-row">
+      <button class="qa-btn theory" data-theory="${p.start}" aria-label="이 PART 이론 ${p.start}쪽 보기">📖 이론 보기</button>
+      ${ytVid(it.subj) ? `<a class="qa-btn lec" href="${ytPartHref(it.subj, p.no)}" target="_blank" rel="noopener" aria-label="이 PART 유튜브 강의 열기">▶ 강의</a>` : ''}
     </div>
     <div class="qbar">
       <div class="cyclebar">
@@ -949,13 +832,13 @@ function viewSet() {
     <div class="set-row"><b>이론 페이지 이미지</b><span class="subj-pct">${PDFX.done.size}/${SRC.map.size}쪽</span></div>
     <div class="set-row"><b>PDF 등록 범위</b><span class="subj-pct">${cov.have}/${BOOK_PAGES}쪽</span></div>
     ${srcRows}
-    <div class="set-row"><b>동기화</b><span class="subj-pct" id="setSync">${escapeHtml(syncLabel)}</span></div>
+    <div class="set-row"><b>저장</b><span class="subj-pct" id="setSync">${escapeHtml(syncLabel)}</span></div>
     <div class="btnrow">
       <button class="btn" id="regBtn2">PDF 등록</button>
       <button class="btn ghost" id="clearPages">이미지 캐시 비우기</button>
     </div>
     <p class="lib-sub" style="font-size:11.5px;margin-top:14px">
-      회독 기록은 이 기기에 저장되고, 아이폰·아이패드가 같은 기록으로 맞춰집니다.<br>
+      회독 기록과 PDF는 이 기기 안에만 저장됩니다. 서버로 올리지 않아요.<br>
       브라우저 데이터를 지우면 회독 기록과 PDF 캐시가 함께 사라집니다.</p>
     <div class="btnrow"><button class="btn ghost sm" id="backBtn">${backLabel}</button></div>
   </div>`;
@@ -1188,7 +1071,16 @@ function renderQuizList() {
 
 function bindCommon() {
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
-  on('#resumeBtn', () => { S.view = 'read'; render(); });
+  on('#resumeBtn', () => {
+    const cur = spined[clamp(S.unit, 0, spined.length - 1)];
+    if (!cur) S.unit = firstQuizUnit(DATA.subjects[0].key);
+    else if (cur.t === 'page' && !SRC.map.has(cur.p)) {
+      const m = PART_OF_PAGE[cur.p];
+      S.unit = firstQuizUnit(m ? m.subj : DATA.subjects[0].key);
+    }
+    S.view = 'read'; saveState(); render();
+  });
+  on('#wrongCk', () => { S.view = 'wrong'; saveState(); render(); });
   on('#tocBtn2', openDrawer);
   on('#setBtn', () => openSettings());
   on('#setBtnTop', () => openSettings());
@@ -1224,9 +1116,9 @@ function bindCommon() {
   $$('#themeSeg button').forEach(b => b.onclick = () => { S.theme = b.dataset.t; saveState(false); render(); });
   $$('#fsSeg button').forEach(b => b.onclick = () => { S.fontScale = parseFloat(b.dataset.f); saveState(false); render(); });
   $$('[data-subj]').forEach(b => b.onclick = () => {
-    const s = DATA.subjects.find(x => x.key === b.dataset.subj);
-    const p = s.parts.find(x => x.count) || s.parts[0];
-    S.unit = unitOfPage(p.start); S.view = 'read'; saveState(); render(); openDrawer();
+    S.unit = firstQuizUnit(b.dataset.subj);
+    S.view = 'read'; S.scrollY = 0; S.lastQid = null;
+    saveState(); render();
   });
   $$('.cyclebar .seg button').forEach(b => b.onclick = () => {
     S.cycle = parseInt(b.dataset.cy, 10);
@@ -1254,9 +1146,18 @@ function bindCommon() {
 
 function bindCards() {
   $$('[data-theory]').forEach(b => b.onclick = () => {
+    const pg = parseInt(b.dataset.theory, 10);
+    if (!pg) return;
     S.returnTo = S.unit;
-    S.unit = unitOfPage(parseInt(b.dataset.theory, 10));
-    S.view = 'read'; saveState(); render();
+    S.unit = unitOfPage(pg);
+    S.view = 'read'; S.scrollY = 0; S.lastQid = null;
+    saveState(); render();
+    const m = PART_OF_PAGE[pg];
+    if (m && !SRC.map.has(pg)) {
+      /* 이 기기에 그 과목 PDF가 아직 없다 — 등록 시트를 바로 열어 준다 */
+      toast(`${SUBJ_NAME[m.subj]} 이론은 그 과목 PDF를 등록하면 열립니다`);
+      openReg({ id: m.subj, range: SUBJ_RANGE[m.subj] }, false);
+    }
   });
   $$('[data-quiz]').forEach(b => b.onclick = () => {
     const [sk, pn] = b.dataset.quiz.split('#');
@@ -1383,13 +1284,20 @@ function openDrawer() {
     return `<div class="dr-subj"><button data-go-page="${s.parts[0].start}">
       ${escapeHtml(s.name)}<span class="pct">${st.seen}/${st.total}</span></button>
       <div class="dr-ch">${rows}</div></div>`;
-  }).join('');
+  }).join('') + `<div class="dr-foot">
+      <button class="btn sm" data-dr="reg">📖 이론서 PDF ${hasSource() ? '관리' : '등록'}</button>
+      <button class="btn sm ghost" data-dr="set">설정</button>
+    </div>`;
   $$('#drBody [data-go-page]').forEach(b => b.onclick = () => {
     S.unit = unitOfPage(parseInt(b.dataset.goPage, 10)); S.view = 'read'; saveState(); closeDrawer(); render();
   });
   $$('#drBody [data-go-quiz]').forEach(b => b.onclick = () => {
     const [sk, pn] = b.dataset.goQuiz.split('#');
     S.unit = unitOfQuiz(sk, parseInt(pn, 10)); S.view = 'read'; saveState(); closeDrawer(); render();
+  });
+  $$('#drBody [data-dr]').forEach(b => b.onclick = () => {
+    if (b.dataset.dr === 'reg') { closeDrawer(); openReg(); }
+    else openSettings();
   });
 }
 function closeDrawer() { $('#drawer').hidden = true; }
@@ -1448,22 +1356,24 @@ function toast(msg) {
 }
 
 /* ─────────────────── PDF 등록 시트 (전체 / 과목별) ─────────────────── */
-const REG = { open: false, tab: 'each', pick: null, target: null, busy: false, loading: false };
+const REG = { open: false, tab: 'each', pick: null, target: null, busy: false, loading: false, viaTheory: false };
 
-function openReg(target) {
+function openReg(target, autoPick) {
   REG.open = true;
   REG.pick = null;
   REG.loading = false;
   REG.target = target || null;
+  REG.viaTheory = autoPick === false;   /* 이론 보기에서 열린 시트 — 등록이 끝나면 바로 이론으로 */
   if (target && target.id && target.id !== 'all') REG.tab = 'each';
   $('#reg').hidden = false;
   document.body.classList.add('regopen');
   renderReg();
-  /* 파일 고르기는 손가락 제스처 안에서 바로 열어야 iOS가 막지 않는다 */
-  if (target) askFile();
+  /* 파일 고르기는 손가락 제스처 안에서 바로 열어야 iOS가 막지 않는다.
+     autoPick === false면 시트만 열고, 사용자가 그 과목 [등록]을 눌렀을 때 연다. */
+  if (target && autoPick !== false) askFile(target);
 }
 function closeReg() {
-  REG.open = false; REG.pick = null; REG.target = null; REG.loading = false;
+  REG.open = false; REG.pick = null; REG.target = null; REG.loading = false; REG.viaTheory = false;
   $('#reg').hidden = true;
   document.body.classList.remove('regopen');
   render();
@@ -1622,6 +1532,8 @@ async function doRegister() {
     REG.pick = null;
     renderReg();
     render();
+    /* 이론 보기로 들어와 등록했다면 시트를 닫고 그 이론 쪽을 보여 준다 */
+    if (REG.viaTheory) { REG.viaTheory = false; closeReg(); }
   } catch (e) {
     console.error('register', e);
     toast('등록하지 못했어요 · 저장 공간을 확인해 주세요');
@@ -1655,9 +1567,6 @@ async function boot() {
   resumePending = (S.view === 'read' || S.view === 'wrong');
   render();
   if (hasSource()) startLoop();
-  syncPull();
-  resumeFromServer();            /* 다른 기기에서 보던 자리가 더 최신이면 그곳으로 */
-  setInterval(() => { if (document.visibilityState === 'visible') syncPull(); }, 60000);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -1673,8 +1582,6 @@ document.addEventListener('DOMContentLoaded', () => {
   $$('#regTabs button').forEach(b => b.onclick = () => { REG.tab = b.dataset.tab; REG.pick = null; renderReg(); });
   const rf = $('#regFile');
   if (rf) rf.addEventListener('change', e => { onRegFile(e.target.files[0]); e.target.value = ''; });
-  const sr = $('#setupReg'); if (sr) sr.onclick = () => { $('#setup').hidden = true; openReg(); };
-  const sk = $('#setupSkip'); if (sk) sk.onclick = () => { setupSkipped = true; S.skipSetup = true; saveState(false); $('#setup').hidden = true; render(); };
 
   document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;

@@ -1,13 +1,11 @@
 /* 2027 전기기사 · 전자책 안의 📝 과년도 기출 (2019~2026 · 22회차 · 2,200문제)
    - 서재의 '📝 과년도 기출' → 회차 목록(회차별 푼 문제·정답률) → 회차 문제 풀이
    - 회독 1~5싸이클 ○·△·✕ · 보기 선택 · 정답/해설/꿀팁 · 별표 · 한 줄 메모
-   - 기록은 Firebase choi_cbt.json 한 칸에만 저장한다 (choi_ebook.json 743문제는 건드리지 않음)
-   - 이미지: https://ohmmygod81.github.io/workout/exam/cbt-img/ (exam 폐기 뒤에도 남기는 폴더)
+   - 기록은 이 기기의 localStorage에만 저장한다 (Firebase를 쓰지 않는다)
    데이터: cbt-data.js 의 window.CBT_INDEX · window.CBT_DATA */
 window.CBT = (function () {
   'use strict';
 
-  const CBURL = 'https://hoho-a270e-default-rtdb.firebaseio.com/ebook2027_sync_v1/choi_cbt.json';
   const LS = 'ebook2027.cbt.v1';
   const IDX = (window.CBT_INDEX || []).slice();
   const DATA = window.CBT_DATA || {};
@@ -62,7 +60,7 @@ window.CBT = (function () {
       C.memo = o.memo || {};
     } catch (e) { /* 저장값이 깨져도 빈 기록으로 시작 */ }
   }
-  let saveTimer = 0, syncTimer = 0;
+  let saveTimer = 0;
   function saveLocal() {
     try {
       localStorage.setItem(LS, JSON.stringify({ ex: C.ex, subj: C.subj, st: C.st, wf: C.wf, scope: C.scope, q: C.q, stars: C.stars, memo: C.memo }));
@@ -71,11 +69,9 @@ window.CBT = (function () {
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveLocal, 150);
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(syncPut, 1400);
   }
 
-  /* ── Firebase: choi_cbt.json (과년도 2,200문제 전용 칸) ── */
+  /* ── 기록 형식 (이 기기 localStorage에만) ── */
   function normRec(r) {
     if (!r || typeof r !== 'object') return null;
     if (!Array.isArray(r.c) || r.c.length !== 5) {
@@ -93,51 +89,6 @@ window.CBT = (function () {
   }
   const blankRec = () => ({ c: [0, 0, 0, 0, 0], sels: [0, 0, 0, 0, 0], sel: 0, seen: 0 });
   const recOf = k => normRec(C.q[k]);
-
-  /* 서버 기록 중 이 기기에 없는·더 새로운 것만 합친다 (다른 기기에서 푼 문제를 덮지 않게) */
-  async function mergeFromServer() {
-    const r = await fetch(CBURL, { cache: 'no-store' });
-    if (!r.ok) return 0;
-    const o = await r.json();
-    if (!o) return 0;
-    let n = 0;
-    for (const k in (o.q || {})) {
-      const b = o.q[k]; if (!b) continue;
-      const a = C.q[k];
-      if (!a || (b.ts || 0) > (a.ts || 0)) { C.q[k] = normRec(b); n++; }
-    }
-    for (const k in (o.stars || {})) {
-      const b = o.stars[k]; if (!b) continue;
-      const a = C.stars[k];
-      const bt = typeof b === 'number' ? b : (b.ts || 1);
-      const at = a ? (typeof a === 'number' ? a : (a.ts || 0)) : 0;
-      if (!a || bt > at) { C.stars[k] = b; n++; }
-    }
-    for (const k in (o.memo || {})) {
-      const b = o.memo[k]; if (!b) continue;
-      const a = C.memo[k];
-      const bt = (b && b.ts) || 0, at = (a && a.ts) || 0;
-      if (a && memoEdit[k]) continue;          /* 지금 이 기기에서 쓰고 있는 메모는 건드리지 않는다 */
-      if (!a || bt > at) { C.memo[k] = b; n++; }
-    }
-    return n;
-  }
-  async function syncPut() {
-    try {
-      await mergeFromServer();
-      const r = await fetch(CBURL, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ q: C.q, stars: C.stars, memo: C.memo, at: Date.now() })
-      });
-      if (r.ok && H.onSync) H.onSync('과년도 기출 아이폰·아이패드 동기화됨');
-    } catch (e) { /* offline — 다음 저장 때 다시 */ }
-  }
-  async function syncPull() {
-    try {
-      const n = await mergeFromServer();
-      if (n) { saveLocal(); if (H.view && (H.view() === 'ex' || H.view() === 'wrong')) H.render(); }
-    } catch (e) { /* offline */ }
-  }
 
   /* ── 회독 기록 ── */
   function cycle() { return clampCycle(H.getCycle ? H.getCycle() : 1); }
@@ -619,8 +570,6 @@ window.CBT = (function () {
     H = Object.assign(H, hooks || {});
     load();
     bind();
-    syncPull();
-    setInterval(() => { if (document.visibilityState === 'visible') syncPull(); }, 120000);
   }
   function after() {
     if (H.view && H.view() === 'ex') renderList();
