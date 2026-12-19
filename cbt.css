@@ -51,6 +51,15 @@
 }
 .cxq math{font-size:1.02em;display:inline-block;max-width:100%;vertical-align:baseline}
 .cxq math svg{max-width:none}
+/* 낮은 가로 화면(956×440)에서는 32vh가 약 141px라 복원한 그림이 너무 작아지지 않게 높이 상한을 올린다 */
+@media (orientation:landscape) and (max-height:520px){
+  .cxq .qtext img,.cxq .chs img,.cxq .cx-exp img{max-height:min(58vh,320px)}
+}
+/* 아주 긴 인라인 수식(MathML)이 카드 밖으로 넘치지 않도록 카드 안에서 가로 스크롤 */
+.cxq .qtext{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cxq .chs li{min-width:0}
+.cxq .chs .tx{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.cxq .qtext::-webkit-scrollbar,.cxq .chs .tx::-webkit-scrollbar{display:none}
 .cxq .cx-exp{margin-top:8px;font-size:15px;line-height:1.62;color:var(--ink2)}
 .cxq .cx-exp img{margin:8px auto}
 .cx-tip{
