@@ -1,4 +1,6 @@
-/* 2027 전기기사 필기 치트키 · 아이폰(393×852) 전자책 + 회독 기출 */
+/* 2027 전기기사 필기 치트키 · 아이폰 전자책 + 회독 기출
+   · 아이폰 18 프로맥스(440×956, safe top 62 / bottom 34 · 가로 956×440, 좌우 62 / 아래 20) 최적화 (2026-12-20)
+   · 아이폰 15 프로(393×852) 등 기존 기기와 아이패드·PC 호환 유지 */
 :root{
   --paper:#FCFAF7; --card:#FFFFFF; --ink:#1D1D1F; --ink2:#4A4744; --mut:#8C8580;
   --line:#E9DFD9; --line2:#F2EBE6;
@@ -33,7 +35,7 @@ img{max-width:100%}
 .bar{
   position:sticky; top:0; z-index:60; display:flex; align-items:center; gap:0;
   height:calc(var(--barh) + env(safe-area-inset-top));
-  padding:env(safe-area-inset-top) 4px 0;
+  padding:env(safe-area-inset-top) calc(4px + env(safe-area-inset-right)) 0 calc(4px + env(safe-area-inset-left));
   background:color-mix(in srgb, var(--paper) 93%, transparent);
   -webkit-backdrop-filter:saturate(180%) blur(14px); backdrop-filter:saturate(180%) blur(14px);
   border-bottom:1px solid var(--line);
@@ -65,7 +67,8 @@ img{max-width:100%}
 #stage.view-read{padding-bottom:calc(var(--pagerh) + 22px + env(safe-area-inset-bottom))}
 
 /* ── 서재 ── */
-.lib{max-width:var(--maxw);margin:0 auto;padding:12px var(--pad) 26px}
+.lib{max-width:calc(var(--maxw) + env(safe-area-inset-left) + env(safe-area-inset-right));margin:0 auto;
+  padding:12px calc(var(--pad) + env(safe-area-inset-right)) 26px calc(var(--pad) + env(safe-area-inset-left))}
 .lib-hero{
   background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 16px 15px;
   box-shadow:var(--shadow); position:relative; overflow:hidden
@@ -124,7 +127,8 @@ img{max-width:100%}
 /* ── 이론 페이지 머리줄 (2줄, 스크롤해도 상단 고정) ── */
 .pghead{
   position:sticky; top:calc(var(--barh) + env(safe-area-inset-top)); z-index:50;
-  max-width:var(--maxw); margin:0 auto; padding:4px 10px 5px;
+  max-width:calc(var(--maxw) + env(safe-area-inset-left) + env(safe-area-inset-right)); margin:0 auto;
+  padding:4px calc(10px + env(safe-area-inset-right)) 5px calc(10px + env(safe-area-inset-left));
   background:color-mix(in srgb, var(--paper) 95%, transparent);
   -webkit-backdrop-filter:blur(12px) saturate(160%); backdrop-filter:blur(12px) saturate(160%);
   border-bottom:1px solid var(--line2);
@@ -180,7 +184,8 @@ img{max-width:100%}
 .pghead .pgof{font-size:10.5px;color:var(--mut);font-variant-numeric:tabular-nums;font-weight:700;flex:0 0 auto}
 
 /* ── 이론 페이지 ── */
-.sheet{max-width:var(--maxw);margin:0 auto;padding:6px 8px 4px}
+.sheet{max-width:calc(var(--maxw) + env(safe-area-inset-left) + env(safe-area-inset-right));margin:0 auto;
+  padding:6px calc(8px + env(safe-area-inset-right)) 4px calc(8px + env(safe-area-inset-left))}
 .pagewrap{position:relative;border-radius:3px;min-height:34vh;display:block;
   overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .pagewrap::-webkit-scrollbar{display:none}
@@ -199,7 +204,8 @@ img{max-width:100%}
 .pagewrap .loading .spin{margin:0 auto 8px}
 .spin{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--coral);animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-.pgmsg{max-width:var(--maxw);margin:8px auto;padding:26px 16px;text-align:center;border:1px dashed var(--line);
+.pgmsg{max-width:calc(var(--maxw) + env(safe-area-inset-left) + env(safe-area-inset-right));margin:8px auto;
+  padding:26px calc(16px + env(safe-area-inset-right)) 26px calc(16px + env(safe-area-inset-left));text-align:center;border:1px dashed var(--line);
   border-radius:14px;background:var(--card);color:var(--ink2);font-size:14px;line-height:1.6}
 .pgmsg .btn{margin-top:12px}
 .pgmsg .btnrow{justify-content:center;margin-top:0}
@@ -214,8 +220,8 @@ img{max-width:100%}
   font-size:26px;line-height:1;cursor:pointer;opacity:.42;
   transition:opacity .15s,background .15s
 }
-.sidenav.prev{left:0}
-.sidenav.next{right:0}
+.sidenav.prev{left:env(safe-area-inset-left)}
+.sidenav.next{right:env(safe-area-inset-right)}
 .sidenav:active{opacity:.9;background:color-mix(in srgb,var(--card) 80%,transparent)}
 .sidenav:disabled{opacity:.1;pointer-events:none}
 body:not(.paged) .sidenav{display:none}
@@ -223,7 +229,9 @@ body:not(.paged) .sidenav{display:none}
 /* ── 하단 페이저 (기출) ── */
 .pager{
   position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom));
-  z-index:55;display:flex;align-items:center;gap:2px;max-width:var(--maxw);width:calc(100% - 16px);
+  z-index:55;display:flex;align-items:center;gap:2px;
+  max-width:calc(var(--maxw) + env(safe-area-inset-left) + env(safe-area-inset-right));
+  width:min(calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)), var(--maxw));
   background:color-mix(in srgb, var(--card) 95%, transparent); border:1px solid var(--line);
   border-radius:13px;box-shadow:var(--shadow); padding:2px;
   -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px)
@@ -237,7 +245,8 @@ body:not(.paged) .sidenav{display:none}
 .pgmid .pgmeta{font-size:10.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 
 /* ── 기출 ── */
-.quiz-sec{max-width:var(--maxw);margin:12px auto 0;padding:0 var(--pad)}
+.quiz-sec{max-width:calc(var(--maxw) + env(safe-area-inset-left) + env(safe-area-inset-right));margin:12px auto 0;
+  padding:0 calc(var(--pad) + env(safe-area-inset-right)) 0 calc(var(--pad) + env(safe-area-inset-left))}
 .quiz-hd{display:flex;align-items:center;gap:8px;margin:0 2px 3px}
 .quiz-hd .kh{font-size:10px;font-weight:900;letter-spacing:.12em;color:#fff;background:var(--coral);
   border-radius:6px;padding:2px 7px;flex:0 0 auto}
@@ -392,9 +401,10 @@ body:not(.paged) .sidenav{display:none}
 .drawer-scrim{position:absolute;inset:0;background:rgba(30,22,20,.36);animation:fade .18s ease}
 @keyframes fade{from{opacity:0}}
 .drawer-panel{
-  position:absolute;left:0;top:0;bottom:0;width:min(88vw,360px);background:var(--paper);
+  position:absolute;left:0;top:0;bottom:0;width:min(88vw,calc(360px + env(safe-area-inset-left)));background:var(--paper);
   border-right:1px solid var(--line);display:flex;flex-direction:column;
-  padding-top:env(safe-area-inset-top);animation:slide .2s cubic-bezier(.2,.8,.2,1)
+  padding-top:env(safe-area-inset-top);padding-left:env(safe-area-inset-left);
+  animation:slide .2s cubic-bezier(.2,.8,.2,1)
 }
 @keyframes slide{from{transform:translateX(-14px);opacity:.4}}
 .dr-head{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 6px 16px}
@@ -429,6 +439,7 @@ body:not(.paged) .sidenav{display:none}
   box-shadow:0 -12px 40px -18px rgba(40,20,16,.45);
   max-height:88vh;display:flex;flex-direction:column;
   padding-bottom:calc(10px + env(safe-area-inset-bottom));
+  padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);
   animation:up .22s cubic-bezier(.2,.8,.2,1)
 }
 @keyframes up{from{transform:translateY(18px);opacity:.5}}
@@ -488,13 +499,15 @@ body:not(.paged) .sidenav{display:none}
 .progline .pb i{display:block;height:100%;background:var(--coral);transition:width .3s}
 
 /* ── 설정 ── */
-.sheet-card{max-width:var(--maxw);margin:0 auto;padding:14px var(--pad) 30px}
+.sheet-card{max-width:calc(var(--maxw) + env(safe-area-inset-left) + env(safe-area-inset-right));margin:0 auto;
+  padding:14px calc(var(--pad) + env(safe-area-inset-right)) 30px calc(var(--pad) + env(safe-area-inset-left))}
 .set-row{display:flex;align-items:center;gap:10px;padding:13px 2px;border-bottom:1px solid var(--line2)}
 .set-row b{flex:1 1 auto;font-size:14.5px;font-weight:700}
 .set-row .subj-pct{font-size:11.5px;color:var(--mut);font-variant-numeric:tabular-nums}
 
 /* ── 첫 실행 ── */
-.setup{position:fixed;inset:0;z-index:85;display:grid;place-items:center;padding:16px;background:rgba(30,22,20,.42)}
+.setup{position:fixed;inset:0;z-index:85;display:grid;place-items:center;background:rgba(30,22,20,.42);
+  padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
 .setup-card{width:min(430px,100%);background:var(--paper);border-radius:20px;padding:22px 18px 18px;
   box-shadow:0 20px 60px -20px rgba(40,20,16,.5);border:1px solid var(--line);max-height:88vh;overflow-y:auto}
 .sc-kick{font-size:10px;font-weight:900;letter-spacing:.18em;color:var(--coral)}
@@ -502,13 +515,16 @@ body:not(.paged) .sidenav{display:none}
 .sc-body{margin:0 0 10px;font-size:13.5px;color:var(--ink2);line-height:1.6}
 .sc-list{margin:0 0 14px;padding-left:17px;font-size:12.5px;color:var(--mut);line-height:1.65}
 
-.foot{max-width:var(--maxw);margin:0 auto;padding:0 var(--pad) 20px;display:flex;gap:10px;justify-content:space-between;
+.foot{max-width:calc(var(--maxw) + env(safe-area-inset-left) + env(safe-area-inset-right));margin:0 auto;
+  padding:0 calc(var(--pad) + env(safe-area-inset-right)) 20px calc(var(--pad) + env(safe-area-inset-left));display:flex;gap:10px;justify-content:space-between;
   font-size:10.5px;color:var(--mut)}
 
 .toast{
   position:fixed;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:var(--ink);color:var(--paper);border-radius:12px;padding:10px 15px;font-size:13px;font-weight:700;
-  z-index:95;box-shadow:var(--shadow);max-width:88vw;text-align:center;animation:tin .18s ease
+  z-index:95;box-shadow:var(--shadow);
+  max-width:min(88vw, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  text-align:center;animation:tin .18s ease
 }
 /* 등록 시트가 열려 있으면 버튼을 가리지 않게 위쪽에 띄운다 */
 body.regopen .toast{top:calc(var(--barh) + env(safe-area-inset-top) + 10px);bottom:auto;animation:tin2 .18s ease}
@@ -518,7 +534,8 @@ body.regopen .toast{top:calc(var(--barh) + env(safe-area-inset-top) + 10px);bott
 .regload .spin{flex:0 0 auto}
 @keyframes tin{from{opacity:0;transform:translate(-50%,6px)}}
 
-.zoom{position:fixed;inset:0;z-index:90;background:rgba(28,20,18,.55);display:grid;place-items:center;padding:10px}
+.zoom{position:fixed;inset:0;z-index:90;background:rgba(28,20,18,.55);display:grid;place-items:center;
+  padding:calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
 .zoom-in{position:relative;background:#fff;border-radius:12px;max-width:100%;max-height:92vh;overflow:auto;padding:12px;
   -webkit-overflow-scrolling:touch}
 .zoom-body svg,.zoom-body img{width:max(100%, 620px);height:auto;max-width:none;display:block}
@@ -606,3 +623,116 @@ body.regopen .toast{top:calc(var(--barh) + env(safe-area-inset-top) + 10px);bott
 /* 목차 서랍 아래 이론서 · 설정 */
 .dr-foot{display:flex;gap:7px;padding:12px 2px 4px;border-top:1px solid var(--line2);margin-top:10px}
 .dr-foot .btn{flex:1 1 0}
+
+/* ═════════════ 아이폰 18 프로맥스 등 넓은 폰(420~599px) — 440px 폭 활용 · 노안 가독성 미세 상향 ═════════════
+   393×852(아이폰 15 프로)와 아이패드·PC(≥600px)의 기존 규칙은 건드리지 않는다. */
+@media (min-width:420px) and (max-width:599.98px){
+  :root{--pad:14px;--barh:46px;--pagerh:54px}
+  .icon-btn{width:42px;height:42px}
+  .icon-btn svg{width:22px;height:22px}
+  .bar-title .kick{font-size:9px}
+  .bar-title h1{font-size:15.5px}
+  .barpg{font-size:11.5px}
+
+  /* 서재(홈) */
+  .lib{padding-top:14px;padding-bottom:28px}
+  .lib-hero.slim{padding:15px 16px 13px}
+  .lib-hero.slim .lib-title{font-size:23px}
+  .lib-kick{font-size:10.5px}
+  .lib-hero .where{font-size:12.5px}
+  .lib-stats b{font-size:20px}
+  .lib-stats span{font-size:12px}
+  .btn{font-size:15.5px;min-height:48px}
+  .btn.sm{font-size:13.5px;min-height:38px}
+  .sec-h b{font-size:13px}
+  .subrow-main{padding:11px 13px}
+  .sr-name{font-size:17px}
+  .sr-pct{font-size:13px}
+  .mini-bar{height:5px}
+  .lecbtn{width:70px;font-size:13px}
+  .qbtn{font-size:14px;min-height:48px}
+  .qbtn b{font-size:14.5px}
+  .pdffold summary{font-size:14px;padding:13px 14px}
+  .pdffold .pf-s{font-size:12.5px}
+  .pdffold .pf-body .chip{font-size:12px}
+  .pdffold .pf-body .lib-sub{font-size:12.5px}
+  .subj-card{padding:13px 14px}
+  .subj-name{font-size:17px}
+  .subj-meta{font-size:12px}
+  .pdfcard .pc-top b{font-size:15.5px}
+  .pdfcard .chip{font-size:11.5px}
+  .foot{font-size:11.5px}
+
+  /* 기출(치트키 743) */
+  .quiz-sec{margin-top:13px}
+  .quiz-hd h2{font-size:18.5px}
+  .quiz-hd .cnt{font-size:12.5px}
+  .quiz-sub{font-size:12.5px}
+  .hbtn{font-size:12px;padding:4px 9px}
+  .fchip{font-size:13px;min-height:36px;padding:7px 12px}
+  .fchip .badge{font-size:11px}
+  .seg button{font-size:12.5px}
+  .cyclebar .cbl{font-size:11px}
+  .cyclebar .seg button{font-size:12px}
+  .qcard{padding:14px 14px 13px}
+  .qno{font-size:32px}
+  .qhead .src,.qtagline{font-size:11.5px}
+  .hd-check .lab{font-size:10.5px}
+  .cyc{gap:5px}
+  .cyc button{width:33px;height:33px;font-size:17px}
+  .cyc-labels{gap:5px}
+  .cyc-labels span{width:33px;font-size:9px}
+  .cyc-legend{font-size:11.5px}
+  .cyc-legend b{font-size:12px}
+  .qtext{font-size:calc(18px * var(--qfs,1))}
+  .qcard figcaption{font-size:12.5px}
+  .chs li{font-size:calc(17px * var(--qfs,1));min-height:50px;padding:11px 12px}
+  .chs li .no{width:24px;height:24px;font-size:13px}
+  .actrow{gap:7px;margin-top:11px}
+  .solbtn,.hintbtn{font-size:14px;min-height:42px;padding:9px 13px}
+  .vbtn{font-size:13.5px;min-height:42px;padding:9px 12px}
+  .star{font-size:21px;min-width:38px}
+  .verdict{font-size:13px}
+  .approach{font-size:14.5px}
+  .approach .lb{font-size:11px}
+  .sol{font-size:15.5px;padding:13px}
+  .ansbar .al{font-size:11px}
+  .ansbar .an{font-size:17px}
+  .ansbar .av{font-size:14.5px}
+  .step h4{font-size:15.5px}
+  .step p{font-size:15px}
+  .eq{font-size:15.5px;padding:9px 11px}
+  .point{font-size:14.5px;padding:10px 12px}
+  .point b{font-size:12px}
+  .sol .vlink{font-size:14px}
+  .pbar{font-size:13.5px}
+  .quiz-empty{font-size:14px}
+  .pager .pg{width:47px;height:47px;font-size:25px}
+  .pgmid #pgLabel{font-size:13.5px}
+  .pgmid .pgmeta{font-size:11.5px}
+  .qa-row{gap:8px}
+  .qa-btn{font-size:14px;min-height:42px}
+  .qa-btn.lec{flex:0 0 104px}
+
+  /* 목차 서랍 · 설정 · PDF 등록 시트 */
+  .dr-subj>button{font-size:16px}
+  .dr-chap{font-size:11px}
+  .dr-ch .row .ct{font-size:14.5px}
+  .dr-ch .row .cp{font-size:11.5px}
+  .dr-ch .row button{font-size:12px;padding:5px 8px}
+  .sh-head b{font-size:17px}
+  .sh-tabs button{font-size:14px}
+  .sh-body .lead{font-size:13.5px}
+  .regrow{padding:12px 13px}
+  .regrow .rn b{font-size:15.5px}
+  .regrow .rn span{font-size:12px}
+  .regrow .st{font-size:12px}
+  .regrow .go{font-size:12.5px}
+  .sh-note{font-size:12px}
+  .set-row b{font-size:15.5px}
+  .set-row .subj-pct{font-size:12.5px}
+  .sc-title{font-size:22px}
+  .sc-body{font-size:14.5px}
+  .sc-list{font-size:13.5px}
+  .toast{font-size:14px}
+}
